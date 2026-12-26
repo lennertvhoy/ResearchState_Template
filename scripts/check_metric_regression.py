@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Any
@@ -38,10 +39,17 @@ def _load_cases(path: Path) -> dict[str, dict[str, Any]]:
         raise ValueError(f"{path}: expected `cases` list or mapping.")
     if not cases:
         raise ValueError(f"{path}: `cases` cannot be empty.")
+    for cid, item in cases.items():
+        if "score" in item:
+            score = item["score"]
+            if type(score) not in (int, float) or not math.isfinite(score):
+                raise ValueError(f"{path}: case `{cid}` needs a finite numeric score.")
     return cases
 
 
 def compare_case_runs(baseline_path: Path, candidate_path: Path, *, score_tol: float = 1e-9) -> dict[str, Any]:
+    if not math.isfinite(score_tol) or score_tol < 0:
+        raise ValueError("Score tolerance must be finite and non-negative.")
     base_cases = _load_cases(baseline_path)
     cand_cases = _load_cases(candidate_path)
 
@@ -78,12 +86,9 @@ def compare_case_runs(baseline_path: Path, candidate_path: Path, *, score_tol: f
 
         b_score = b.get("score")
         c_score = c.get("score")
-        if (
-            isinstance(b_score, (int, float))
-            and not isinstance(b_score, bool)
-            and isinstance(c_score, (int, float))
-            and not isinstance(c_score, bool)
-        ):
+        if b_score is not None:
+            if c_score is None:
+                raise ValueError(f"{candidate_path}: missing score for case `{cid}`.")
             if float(c_score) < float(b_score) - score_tol:
                 score_regressed.append(
                     {"case_id": cid, "baseline_score": float(b_score), "candidate_score": float(c_score)}

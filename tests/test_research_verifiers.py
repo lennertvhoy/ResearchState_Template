@@ -177,3 +177,64 @@ def test_fault_equal_score_hidden_case_swap_regression_caught(tmp_path: Path):
     assert res["baseline"]["passed"] == res["candidate"]["passed"] == 8
     assert res["fixed"] == ["trace-09"]
     assert res["regressed"] == ["trace-08"]
+
+
+def test_plausible_but_different_interval_rejected(tmp_path: Path):
+    repo = _copy_repo(tmp_path)
+    path = repo / "state" / "claims.yaml"
+    doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+    doc["claims"][0]["ci_low"] = 0.700  # Still brackets the estimate.
+    path.write_text(yaml.safe_dump(doc), encoding="utf-8")
+
+    rc, res = _run_verify(repo)
+    assert rc == 1
+    assert any(e["code"] == "ARTIFACT_CI_MISMATCH" for e in res["errors"])
+
+
+def test_wrong_run_metadata_rejected_even_with_fresh_digest(tmp_path: Path):
+    repo = _copy_repo(tmp_path)
+    path = repo / "artifacts" / "sample_summary.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["seed"] += 1
+    data["study_id"] = "different-study"
+    data["metrics"]["hit_rate"]["n"] = "unknown"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    claims = repo / "state" / "claims.yaml"
+    doc = yaml.safe_load(claims.read_text(encoding="utf-8"))
+    for claim in doc["claims"]:
+        claim["artifact_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    claims.write_text(yaml.safe_dump(doc), encoding="utf-8")
+
+    rc, res = _run_verify(repo)
+    assert rc == 1
+    codes = {e["code"] for e in res["errors"]}
+    assert {"SEED_MISMATCH", "STUDY_ID_MISMATCH", "SAMPLE_SIZE_MISMATCH"} <= codes
+    assert "ARTIFACT_SHA256_MISMATCH" not in codes
+
+
+def test_missing_or_invalid_score_cannot_hide_a_drop(tmp_path: Path):
+    base = REPO_ROOT / "artifacts" / "sample_summary.json"
+    candidate = tmp_path / "candidate.json"
+    data = json.loads(base.read_text(encoding="utf-8"))
+    case = data["cases"][0]
+    del case["score"]
+    for change in ({}, {"score": False}, {"score": float("nan")}):
+        case.update(change)
+        candidate.write_text(json.dumps(data), encoding="utf-8")
+        proc = subprocess.run(
+            [sys.executable, str(CHECK_REGRESSION), "--baseline", str(base), "--candidate", str(candidate)],
+            capture_output=True, text=True,
+        )
+        assert proc.returncode == 2
+        assert case["case_id"] in proc.stderr and "score" in proc.stderr
+
+
+def test_reordered_cases_within_score_tolerance_allowed(tmp_path: Path):
+    base = REPO_ROOT / "artifacts" / "sample_summary.json"
+    candidate = tmp_path / "candidate.json"
+    data = json.loads(base.read_text(encoding="utf-8"))
+    data["cases"].reverse()
+    data["cases"][0]["score"] -= 1e-10
+    candidate.write_text(json.dumps(data), encoding="utf-8")
+    rc, res = _run_diff(base, candidate)
+    assert rc == 0 and res["verdict"] == "OK"

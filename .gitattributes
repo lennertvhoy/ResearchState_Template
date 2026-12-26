@@ -1,0 +1,4 @@
+# Keep the hashed sample files byte-identical across checkouts.
+/state/preregistration.yaml text eol=lf
+/artifacts/sample_summary.json text eol=lf
+/artifacts/sample_candidate.json text eol=lf

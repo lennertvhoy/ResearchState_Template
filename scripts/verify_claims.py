@@ -196,6 +196,8 @@ def verify_claims(root: Path) -> dict[str, Any]:
     claims_checked = 0
     artifact_cache: dict[Path, tuple[str, Any]] = {}
     if claims_doc is not None:
+        if prereg and claims_doc.get("study_id") != prereg.get("study_id"):
+            errors.append({"code": "STUDY_ID_MISMATCH", "path": "state/claims.yaml", "message": "Claims and preregistration refer to different studies."})
         raw_claims = claims_doc.get("claims")
         if not isinstance(raw_claims, list) or not raw_claims:
             errors.append({"code": "INVALID_CLAIMS", "path": "state/claims.yaml", "message": "`claims` must be a non-empty list."})
@@ -256,6 +258,11 @@ def verify_claims(root: Path) -> dict[str, Any]:
                         errors.append({"code": "INVALID_ARTIFACT_JSON", "path": str(art_rel), "message": f"Claim `{cid}` artifact `{art_rel}` is invalid JSON: {exc}"})
                         continue
                     artifact_cache[art_path] = (digest, parsed)
+                    if prereg and isinstance(parsed, dict):
+                        if "study_id" in parsed and parsed["study_id"] != prereg.get("study_id"):
+                            errors.append({"code": "STUDY_ID_MISMATCH", "path": art_rel, "message": "Result belongs to a different study."})
+                        if "seed" in parsed and (type(parsed["seed"]) is not int or parsed["seed"] != seed):
+                            errors.append({"code": "SEED_MISMATCH", "path": art_rel, "message": "Result seed differs from the preregistered random_seed."})
 
                 actual_digest, art_data = artifact_cache[art_path]
                 declared_digest = claim.get("artifact_sha256")
@@ -311,12 +318,23 @@ def verify_claims(root: Path) -> dict[str, Any]:
                             }
                         )
 
-                # Cross-check n against artifact if present
+                # Check the reported interval itself, even when both intervals contain the estimate.
+                if isinstance(parent, dict) and ("ci_low" in parent or "ci_high" in parent):
+                    for field in ("ci_low", "ci_high"):
+                        bound = parent.get(field)
+                        if not _is_finite_number(bound) or bound != claim.get(field):
+                            errors.append({
+                                "code": "ARTIFACT_CI_MISMATCH", "path": "state/claims.yaml",
+                                "message": f"Claim `{cid}` {field} does not match the interval in `{art_rel}`.",
+                            })
+
+                # Prefer the metric's sample size over a run-wide count.
                 if isinstance(n_val, int) and not isinstance(n_val, bool):
-                    art_n = parent.get("n") if isinstance(parent, dict) and "n" in parent else (
-                        art_data.get("n") if isinstance(art_data, dict) else None
-                    )
-                    if isinstance(art_n, int) and not isinstance(art_n, bool) and art_n != n_val:
+                    source = parent if isinstance(parent, dict) and "n" in parent else art_data
+                    if not isinstance(source, dict) or "n" not in source:
+                        continue
+                    art_n = source["n"]
+                    if type(art_n) is not int or art_n != n_val:
                         errors.append(
                             {
                                 "code": "SAMPLE_SIZE_MISMATCH",
