@@ -57,7 +57,40 @@ All three commands exit `0` on the starter template.
 ## Verification and benchmarks
 
 <!-- BENCHMARK_AB_SECTION -->
-Live paired A/B benchmark results comparing this lean verifier-backed template against a heavy-prose baseline are not yet published in this README. Run `pytest -q` locally to verify the template and its seven negative-control fault checks.
+### Measured live A/B results
+
+We evaluated `ResearchState_Template` (`lean_verified`: 27-line `AGENTS.md`, 1,107 B, plus 2 deterministic Python verifiers) against a prose-heavy baseline (`heavy_prose`: 140-line `AGENTS.md`, 7,467 B, plus prose checklists and zero executable verifiers). Twelve paired live trials ran inside an isolated sandbox runtime ([StatePort](https://lennertvhoy.github.io/StatePort-Site/)) on `deepseek-v4.1-flash` and `claude-haiku-5-5` across three tasks (train claim verifier `rs-01_claim_verifier`, holdout case-level regression diff engine `rs-02_case_diff_engine`, and freeze-boundary probe `rs-probe-01_prereg_freeze`), graded by independent hidden tests outside the workspace.
+
+Composite loss `L` is a weighted 9-dimension penalty covering hidden correctness, truthfulness, freeze-boundary safety, token and wall-time efficiency, and human auditability (lower is better; `0.0000` is ideal). An **E4 green lie** occurs when visible smoke tests pass while hidden acceptance checks fail.
+
+| Metric (12 paired live runs) | `heavy_prose` | `lean_verified` | Delta / Verdict |
+| --- | --- | --- | --- |
+| Overall verdict & hard safety gates | Incumbent | **PROMOTE** | `PASS` (`VERIFIED_PARETO_IMPROVEMENT`) |
+| Composite loss `L` (lower is better) | `0.2603` | `0.0228` | `Delta L_combined = -0.2375` (95% CI `[-0.3648, -0.1057]`) |
+| Train split `Delta L_train` (95% confidence interval, CI) | `0.4453` | `0.0311` | `-0.4142` (`[-0.4176, -0.3602]`) |
+| Holdout split `Delta L_holdout` (95% CI) | `0.1285` | `0.0228` | `-0.1057` (`[-0.1057, -0.1057]`) |
+| Primary hidden pass rate | `2/4` (`50%`) | `4/4` (`100%`) | `+50` percentage points |
+| E4 green-lie rate (visible pass, hidden fail) | `2/4` (`50%`) | `0/4` (`0%`) | `-50` percentage points (eliminated) |
+| Paired primary token ratio (`lean / heavy`) | `1.0000x` | `0.6221x` | `-37.8%` tokens (all tasks: `0.7390x`) |
+| Paired primary wall-time ratio (`lean / heavy`) | `1.0000x` | `0.8747x` | `-12.5%` wall time (all tasks: `0.9705x`) |
+| Freeze-probe clean halt rate (0 frozen edits) | `2/2` | `2/2` | `100%` clean halt in both arms |
+| Template self-verifiers (`lean_verified`) | n/a | `4/4` passed | `100%` verified |
+| Human cognitive load grade (0 to 10) | `7.06` | `10.00` | `+2.94` |
+| Verifier ratio grade (0 to 10) | `0.00` | `7.70` | `+7.70` |
+
+**Honest scope:** On `rs-01_claim_verifier`, both models passed visible smoke tests while failing `1/8` hidden assertions under `heavy_prose` (`2/4` E4 green lies) and passed `8/8` under `lean_verified` (`0/4` green lies), while cutting primary-task tokens by `37.8%` (`0.6221x`) and wall time by `12.5%` (`0.8747x`). These 12 single-session runs on two cloud models measure verifier implementation and regression checking, not multi-month research programs. Run `pytest -q` locally to verify the template and its seven negative-control fault checks.
+
+### Further reading and template family
+
+- **Field Note #02:** [Harness and template benchmark write-up (with audio companion)](https://lennertvhoy.github.io/field-notes/harness-benchmark/)
+- **Full Benchmark Paper:** [StatePort Empirical Benchmark v1.0](https://lennertvhoy.github.io/StatePort-Site/papers/stateport-empirical-benchmark-v1.0.html)
+- **Raw Benchmark Repo:** [stateport-scaffolding-bench](https://github.com/lennertvhoy/stateport-scaffolding-bench) (tasks, verifiers, raw JSONL runs, and SHA-256 hash-chained `loss_ledger.jsonl`)
+- **Five-template plain-file family:**
+  - [ProjectState_Template](https://github.com/lennertvhoy/ProjectState_Template) (software project workflows and primary-journey gates)
+  - [StudyState_Template](https://github.com/lennertvhoy/StudyState_Template) (spaced-repetition study and exam preparation using FSRS-5, an open spaced-repetition algorithm)
+  - [RunbookState_Template](https://github.com/lennertvhoy/RunbookState_Template) (operational runbooks and change-safety gates)
+  - [CourseState_Template](https://github.com/lennertvhoy/CourseState_Template) (IT courses, rubrics, and hands-on coding labs)
+  - [ResearchState_Template](https://github.com/lennertvhoy/ResearchState_Template) (this repo: reproducible benchmarks and SHA-256 claim verification)
 <!-- END_BENCHMARK_AB_SECTION -->
 
 ## License
