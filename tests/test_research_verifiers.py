@@ -69,6 +69,18 @@ def test_clean_starter_passes_all_verifiers():
     assert res_d["hidden_swap_detected"] is False
 
 
+def test_tied_sample_reports_the_hidden_loss():
+    artifacts = REPO_ROOT / "artifacts"
+    rc, report = _run_diff(artifacts / "sample_summary.json", artifacts / "sample_tied.json")
+    assert rc == 1 and report["verdict"] == "REGRESSION"
+    assert report["hidden_swap_detected"] is True
+    for run in ("baseline", "candidate"):
+        assert (report[run]["passed"], report[run]["total"]) == (8, 10)
+    assert report["missing_in_candidate"] == report["added_in_candidate"] == []
+    assert report["regressed"] == ["trace-08"]
+    assert report["fixed"] == ["trace-09"]
+
+
 def test_fault_stale_artifact_sha256_rejected(tmp_path: Path):
     repo = _copy_repo(tmp_path)
     art = repo / "artifacts" / "sample_summary.json"

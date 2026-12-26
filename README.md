@@ -1,6 +1,6 @@
 # ResearchState
 
-Two runs pass eight cases out of ten. The new version fixes case nine and breaks case eight. Would your report show both?
+**Both runs pass 8/10.** The baseline fails `trace-09` and `trace-10`. The new version fails `trace-08` and `trace-10`. Which case would you investigate before shipping?
 
 ResearchState helps benchmark authors catch losses hidden by a headline score. It compares cases by name and checks the numbers you plan to publish against saved results. The example uses synthetic data from a cache experiment.
 
@@ -15,19 +15,38 @@ python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt pytest
 python scripts/verify_claims.py
-python scripts/check_metric_regression.py --baseline artifacts/sample_summary.json --candidate artifacts/sample_candidate.json
-python -m pytest -q
 ```
 
 On Windows with PowerShell, use `py -3 -m venv .venv` and `.\.venv\Scripts\Activate.ps1` for the two environment steps.
 
-Expect `PASS` for two claims from one result file, then `OK` for **8/10 to 9/10**. The candidate fixes `trace-09`. The [tests](tests/test_research_verifiers.py) also create the 8/10 tie above and check that the comparison reports `REGRESSION` for `trace-08` and exits with code 1.
+Expect `PASS` for two claims from one result file. Now compare the [baseline](artifacts/sample_summary.json) with the [tied run](artifacts/sample_tied.json). The next command **exits with code 1 on purpose**. Use `--json` to see the names of both the fixed and the broken cases.
+
+```bash
+python scripts/check_metric_regression.py --baseline artifacts/sample_summary.json --candidate artifacts/sample_tied.json --json
+```
+
+Look for `"verdict": "REGRESSION"` and `"hidden_swap_detected": true`. The `regressed` list names `trace-08`. Its score fell from 0.77 to 0.40 and it now fails. The `fixed` list names `trace-09`, whose recovery offsets that loss in the total.
+
+Compare the same baseline with the [original candidate](artifacts/sample_candidate.json), which fixes `trace-09` and keeps `trace-08` passing.
+
+```bash
+python scripts/check_metric_regression.py --baseline artifacts/sample_summary.json --candidate artifacts/sample_candidate.json
+python -m pytest -q
+```
+
+The comparison prints this line before the [tests](tests/test_research_verifiers.py) run.
+
+```text
+OK: baseline=8/10 (80.0%), candidate=9/10 (90.0%), fixed=1, regressed=0, score_regressed=0, hidden_swap=False
+```
+
+A different run could reach **9/10** by fixing both failures and breaking `trace-08`. For a search benchmark, that would mean two queries now return the right result and one previously reliable query fails. Review the lost query even when the total improves.
 
 ## What the numbers mean
 
 - The [study plan](state/preregistration.yaml) records the hypotheses, exclusions and random seed before the experiment. A checksum detects edits. Give a revised study a new identifier and keep the locked plan intact.
-- The [two claims](state/claims.yaml) describe the cache hit rate and latency across 200 simulated traces. Each points to a value in the [baseline results](artifacts/sample_summary.json). The verifier checks the file checksum, allowed difference, sample size and confidence interval. It checks structured fields, so review the wording yourself.
-- The [candidate results](artifacts/sample_candidate.json) and baseline each list ten illustrative cases. Only those cases enter the comparison. A missing baseline case, a newly failing case or a score drop beyond the tolerance counts as a regression. Higher scores are better.
+- The [two claims](state/claims.yaml) describe the cache hit rate and latency across 200 simulated traces. Each points to a value in the [baseline results](artifacts/sample_summary.json). To trace the reported 84.5% hit rate, follow `claim-01-hit-rate` to `metrics.hit_rate.value` in that file. Its value is `0.845`. The verifier checks the file checksum, allowed difference, sample size and confidence interval. It checks structured fields, so review the wording yourself.
+- The comparison uses ten illustrative cases per file. The 8/10 counts how many passed. The tied file contains no hit rate or latency measurements. A missing baseline case, a newly failing case or a score drop beyond the tolerance counts as a regression. Higher scores are better.
 
 The scripts neither run the experiment nor calculate statistical significance.
 
